@@ -1,0 +1,3 @@
+# Security and trade integrity
+OIDC, step-up MFA, short-lived sessions, ownership authorization, restrictive CORS/CSRF, parameterized DB access, encrypted token vault, TLS, rate limits, audit trails, redacted logs and secrets rotation.
+Orders: preview -> explicit one-time confirmation bound to immutable payload -> persist intent/client ID -> broker submit -> execution events/reconciliation. Broker is authoritative; unknown outcomes reconcile before retry. No AI access to broker credentials. Live disabled; separate sandbox/live environments, kill switches, incident response. Tests include cross-tenant access, expired confirmation, mutated payload, replay, broker timeout, partial fill/cancel race and revoked token.

@@ -1,0 +1,2 @@
+# Performance budget (unverified targets)
+500 instruments, 1,000 concurrent clients and 50,000 events/s replay. P99 normalization <100 us, indicators <50 us, deterministic strategy <1 ms, internal pipeline <5 ms. P95 cached API <50 ms and end-to-end feed display <500 ms. Core RSS <256 MiB excluding models; idle startup <2 s. Record hardware, compiler flags, input mix, duration, warmup, p50/p95/p99, allocations, queue depths, drops, RSS and CPU. Separate external broker/LLM latency. Profile before C kernels/SIMD or lock-free work. No performance targets have been measured.

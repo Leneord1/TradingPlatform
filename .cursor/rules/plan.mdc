@@ -1,0 +1,95 @@
+---
+description: Authoritative implementation roadmap and engineering constraints for TradingPlatform
+alwaysApply: true
+---
+
+# TradingPlatform implementation plan
+
+## Objective and scope
+Build a low-latency, resource-efficient, public multi-user web application for US-listed stocks and ETFs. Deliver real-time entitled market data, separate intraday/swing/long-term analysis, evidence-backed BUY/SELL/HOLD/INSUFFICIENT_DATA signals, alerts, historical backtesting and user-confirmed brokerage orders. The first executable release is sandbox/paper only. Live trading and public distribution require separate approval gates.
+
+## Architectural decisions
+- C++23 (C++20 fallback only with documented compatibility reason); C17 for measured numerical kernels or ABI boundaries. Use RAII, spans, strong types, bounded queues, immutable snapshots, explicit ownership. No manual memory management unless justified by profiling.
+- Linux x86-64 primary target; CMake/Ninja, GCC/Clang, CTest. Add pinned Drogon for HTTP/WS and ONNX Runtime for native inference when their milestones begin.
+- React/TypeScript/Vite client. Python permitted for offline training and experiments, never required in the deployed analytics engine.
+- One market-engine process with sharded instrument ownership and statically linked reusable core. API and order services are independently deployable; initially use bounded local IPC with versioned messages and reconnect/snapshot recovery. Keep order credentials out of the market engine.
+- PostgreSQL is authoritative for users, watchlists, confirmations, order intents, events, fills, audit, signals and data entitlements. Use decimal/fixed-point monetary types, UTC timestamps, parameterized queries, connection pools and batched historical writes. Redis/Kafka/TimescaleDB/Kubernetes deferred until a measured need.
+- Provider adapters isolate market data, brokerage, storage and LLM APIs; Alpaca is a candidate, not an approved provider. Avoid tight coupling to provider-specific fields.
+- No secrets, customer data, licensed market datasets or trained model binaries in Git. No live order endpoints enabled by default.
+
+## Data and processing
+Market feed -> normalize -> validate/deduplicate -> partition by stable instrument ID -> update rolling indicators -> evaluate strategy -> inference -> risk validation -> publish signal. Fan out latest entitled quotes to subscribed users, coalescing UI updates. Shared analysis is computed once per asset/strategy/model/version/time window. Never silently drop durable orders or execution events; market gaps require stale-state flags, backfill and reconciliation. Persist historical data only within contractual rights.
+- Intraday: 1/5/15 min bars; minute-driven evaluation; volume, VWAP, RSI, momentum, volatility.
+- Swing: hourly/daily bars; 15–60 min cadence; EMA, MACD, ATR, trend and relative strength.
+- Long-term: daily/weekly data; daily/material event cadence; fundamentals and ETF holdings/expenses/benchmark exposure.
+- Scores are not probabilities. Track strategy horizon, input timestamps, expiry, data provenance, model/configuration versions, risk, calibration state and evidence. Missing or stale inputs suppress signals.
+- LLM is asynchronous explanation only. Ground in verified structured facts; reject malformed/unsupported outputs; deterministic fallback. News is untrusted data. No credentials or execution tools in AI context.
+
+## Order boundary
+Authenticate with OIDC and step-up MFA. Connect existing brokerage accounts through approved OAuth scopes, not shared passwords. Preview price/quantity/side/type/account/cost, then bind a short-lived one-time confirmation to those immutable fields. Persist intent and unique client order ID before broker submission; idempotency and payload hash prevent duplicate or mutated retries. Unknown outcomes reconcile by client ID before retry, using broker execution stream plus periodic polling. Handle partial fills, expiry, cancellation races, rejection and disconnects. Broker is authoritative. Sandbox and live segregated; live disabled by default; administrative kill switches and audited access.
+
+## Milestones (12–16 weeks engineering estimate, approval timelines excluded)
+### M0 – Foundation (week 1)
+- [x] Establish repository skeleton and plan; dependency-free baseline source.
+- [ ] Define ADRs and approve proposed targets, provider, scope and deployment.
+- [ ] Configure CMake/CTest + CI debug/release and sanitizer jobs; pin external dependencies when adopted.
+- [ ] Establish schema migrations, mock fixtures and reproducible benchmark methodology.
+- Exit: clean checkout builds/tests with no provider credentials; scaffold clearly distinguished from implementation.
+
+### M1 – Market pipeline (weeks 2–3)
+- [ ] Implement asset registry, typed quotes/bars/events, bounded queues, instrument sharding and snapshot protocol.
+- [ ] Build mock/replay adapter before integrating approved feed; handle duplicates, ordering, reconnect, gap detection, stale flags and backfill.
+- [ ] Add circular buffers, rolling SMA/EMA/RSI/MACD/VWAP/ATR; unit test against batch reference and restart replay.
+- [ ] Measure memory and P50/P95/P99 latency at realistic burst rates; document machine/data and loss policy.
+- Exit: deterministic replay, no unbounded buffers, stale data suppresses signals.
+
+### M2 – Secure API and dashboard (weeks 4–5)
+- [ ] Integrate Drogon REST and WebSocket; OIDC, MFA step-up, resource ownership, per-user entitlements, CORS/CSRF and rate limits.
+- [ ] Implement PostgreSQL migrations, users, assets, watchlists and historical bar query. Build React dashboard, search, chart, watchlists and feed status.
+- [ ] Authorize subscriptions and reconnect snapshots; bound fan-out queues.
+- Exit: two users isolated, live/simulated feed labels explicit, revoked access stops streaming.
+
+### M3 – Strategy and backtesting (weeks 6–8)
+- [ ] Define strategy interface with horizon/version; implement independent intraday, swing, long-term baseline rules and risk suppression.
+- [ ] Use same deterministic core for replay/backtest; point-in-time data, chronological splits, costs/slippage, corporate actions, survivorship and look-ahead controls.
+- [ ] Establish baseline performance metrics (drawdown, returns, benchmark, turnover, calibration) and reproducible manifests.
+- Exit: each strategy reproducible, missing input yields insufficient data, no claims of predictive accuracy absent validation.
+
+### M4 – AI and notifications (weeks 9–10)
+- [ ] Train offline, export and validate ONNX artifacts with checksum, feature schema, version and test vectors; benchmark native inference against reference.
+- [ ] Calibrate on held-out data, document failure regimes; withhold confidence if uncalibrated.
+- [ ] Implement asynchronous evidence-grounded LLM explanation, schema validation, timeout and fallback; cache by asset/strategy/version.
+- [ ] Add recommendation/price notifications with deduplication and unsubscribe controls.
+- Exit: explanation failure cannot block quote or signal processing; no AI path to order submission.
+
+### M5 – Manual brokerage execution (weeks 11–12)
+- [ ] Implement mock broker, approved OAuth sandbox adapter and encrypted token vault integration.
+- [ ] Implement portfolio read, order preview/confirmation, idempotency, reconciliation, lifecycle events, cancellation and audit.
+- [ ] Verify tenant isolation and uncertain submission recovery under failure injection.
+- Exit: end-to-end sandbox order lifecycle, no duplicate fills or cross-tenant access under tests; live disabled.
+
+### M6 – Hardening (weeks 13–14)
+- [ ] Load/replay, stress, soak and fault-injection tests; ASan/UBSan/TSan separately.
+- [ ] Inspect allocations, CPU usage, tail latency and backpressure; optimize measured bottlenecks only.
+- [ ] Add monitoring, alerts, backups/restore, incident response, secret rotation, kill switches and deployment automation.
+- Exit: measured acceptance report; failures and known limits documented.
+
+### M7 – Sandbox release (weeks 15–16)
+- [ ] Review model validation, security assessment, operational readiness and compliance checklist.
+- [ ] Release approved beta with sandbox/paper trading and licensed data only.
+- [ ] Production/live gate: written provider agreements, market-data display/non-display/derived/storage rights, brokerage approval, securities counsel review of advisory/broker obligations, security and incident readiness. No automatic gate promotion.
+- Exit: documented release decision; no live trading without sign-off.
+
+## Performance acceptance (provisional; benchmark before claiming)
+- 500 instruments, 1,000 concurrent WS clients, replay at 50,000 events/s.
+- P99 normalization <100 us, indicator update <50 us, deterministic strategy <1 ms, internal event path <5 ms.
+- P95 cached API <50 ms, feed-to-dashboard <500 ms (record external latency separately).
+- Core process RSS <256 MiB and idle startup <2 s, excluding model until model memory is budgeted.
+- Track queue depth, dropped/coalesced quote events, stale intervals, DB lag, inference and LLM latency, RSS, CPU and order reconcile lag. Report throughput and tail latencies with build flags, hardware, event mix and duration.
+- Never sacrifice monetary precision, access control, durable order events or reconciliation for speed.
+
+## Engineering rules
+Prefer standard library and measured optimizations. Avoid lock-free complexity until necessary; use ownership and bounded queues first. Do not hand-roll cryptography/authentication. Validate all external inputs. Use fixed-point/decimal for balances/orders and explicit rounding; floating point allowed for indicators with numerical tolerance. Test positive, negative and edge cases; sanitizer and benchmark results must be observed, not assumed. Document root cause and tradeoffs for nontrivial changes. Update roadmap and docs with each milestone; tick only verified work. No new dependency without justification and pinned version.
+
+## Reference documents
+See docs/SRS.md, ARCHITECTURE.md, API_SPECIFICATION.md, DATABASE_DESIGN.md, AI_ENGINE.md, SECURITY.md, TEST_PLAN.md, COMPLIANCE.md and PERFORMANCE.md.

@@ -1,0 +1,6 @@
+{
+  "mode": "sandbox",
+  "liveTradingEnabled": false,
+  "marketData": {"provider": "mock", "maxInstruments": 500},
+  "analytics": {"llmEnabled": false, "inferenceEnabled": false}
+}

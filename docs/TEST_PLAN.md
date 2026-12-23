@@ -1,0 +1,3 @@
+# Test plan
+Baseline smoke: positive, zero, negative, infinity and NaN price inputs; C/C++ linking; app startup labels.
+Planned: indicator batch equivalence/warmup, ring wrap, queue overflow, event duplicates/reorder, connection gap/backfill, stale signals, per-user entitlement, malformed LLM output, model parity, chronological backtest, transaction replay, order timeout/reconciliation, partial fills/cancellations, auth boundary and load/soak/fault injection. CTest baseline; adopt GoogleTest/Benchmark if justified. Run sanitizers separately and record actual results. No unrun test is "passed".

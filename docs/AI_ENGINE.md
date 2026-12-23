@@ -1,0 +1,3 @@
+# AI engine
+C++ incremental features + strategy evaluation + native ONNX inference. Train offline using point-in-time data and chronological walk-forward splits. Each model manifest records checksum, feature ordering, normalization, horizon, version, training cutoff and calibration metrics.
+Signals contain symbol, strategy, horizon, score, calibrated confidence or null, data timestamps, provenance, risks, expiry and model version. Stale/conflicting/insufficient data suppresses signal. LLM explains structured facts; validate output, cite evidence, timeout and fallback. Treat news as untrusted, prohibit execution credentials or tools. Evaluate net returns, drawdown, benchmark-adjusted returns, slippage, directional accuracy and calibration, not just hit rate.
